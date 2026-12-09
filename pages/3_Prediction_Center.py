@@ -1,3 +1,67 @@
+from pathlib import Path
+import streamlit as st
+import pandas as pd
+import numpy as np
+import joblib
+import plotly.express as px
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.linear_model import LinearRegression
+from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor
+from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error
+
+st.set_page_config(page_title='Prediction Center', page_icon='🤖', layout='wide')
+ROOT = Path(__file__).resolve().parents[1]
+NAVY, ORANGE = '#10243D', '#F97316'
+css = ROOT / 'assets' / 'style.css'
+if css.is_file():
+    st.markdown('<style>' + css.read_text(encoding='utf-8') + '</style>', unsafe_allow_html=True)
+st.caption('MACHINE LEARNING / PREDICTIVE INTELLIGENCE')
+st.title('Carbon Emission Prediction Center')
+st.write('Compare regression models and estimate emissions from operational parameters.')
+
+features = ['Usage_kWh', 'Lagging_Current_Reactive.Power_kVarh', 'Leading_Current_Reactive_Power_kVarh', 'Lagging_Current_Power_Factor', 'Leading_Current_Power_Factor', 'NSM']
+target = 'CO2(tCO2)'
+try:
+    uploaded = st.session_state.get('dataset')
+    df = uploaded.copy() if isinstance(uploaded, pd.DataFrame) else pd.read_csv(ROOT / 'data' / 'Steel_industry_data.csv')
+except Exception as e:
+    st.error(f'Dataset load error: {e}')
+    st.stop()
+missing = [c for c in features + [target] if c not in df.columns]
+if missing:
+    st.error(f'Missing columns: {missing}')
+    st.stop()
+data = df[features + [target]].apply(pd.to_numeric, errors='coerce').replace([np.inf, -np.inf], np.nan).dropna()
+if len(data) < 10:
+    st.error('At least 10 valid records are required for training and evaluation.')
+    st.stop()
+
+@st.cache_resource(show_spinner='Training and evaluating regression models...')
+def train_models(data):
+    X_train, X_test, y_train, y_test = train_test_split(data[features], data[target], test_size=0.2, random_state=42)
+    candidates = {'Linear Regression': LinearRegression(), 'Random Forest': RandomForestRegressor(n_estimators=200, random_state=42), 'Gradient Boosting': GradientBoostingRegressor(random_state=42)}
+    fitted, rows = {}, []
+    for name, estimator in candidates.items():
+        pipe = Pipeline([('scaler', StandardScaler()), ('model', estimator)])
+        pipe.fit(X_train, y_train)
+        preds = pipe.predict(X_test)
+        fitted[name] = pipe
+        rows.append({'Model': name, 'R²': r2_score(y_test, preds), 'MAE': mean_absolute_error(y_test, preds), 'RMSE': np.sqrt(mean_squared_error(y_test, preds))})
+    results = pd.DataFrame(rows).sort_values('R²', ascending=False).reset_index(drop=True)
+    return fitted, results
+
+try:
+    models, results = train_models(data)
+except Exception as e:
+    st.error(f'Model training failed: {e}')
+    st.stop()
+best_name = results.iloc[0]['Model']
+try:
+    path = ROOT / 'models' / 'best_carbon_model.pkl'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(models[best_name], path)
 except Exception as e:
     st.warning(f'Model could not be saved to disk: {e}. Predictions remain available.')
 st.success(f'Best model: {best_name} | R² = {results.iloc[0]["R²"]:.4f}')
