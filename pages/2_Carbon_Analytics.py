@@ -1,58 +1,96 @@
+from pathlib import Path
 import streamlit as st
 import pandas as pd
+import numpy as np
 import plotly.express as px
-from utils.dashboard_support import load_dashboard_data, page_header, style_figure, kpi_row
+import plotly.graph_objects as go
 
-st.set_page_config(page_title="Carbon Analytics", page_icon="🌍", layout="wide")
-df = load_dashboard_data()
-page_header("Carbon Analytics", "Explore emissions trends, intensity and load-type contributions.")
+st.set_page_config(page_title='Carbon Analytics', page_icon='🌍', layout='wide')
+ROOT = Path(__file__).resolve().parents[1]
+NAVY, ORANGE = '#10243D', '#F97316'
+PALETTE = [NAVY, ORANGE, '#64748B', '#0D9488']
+css = ROOT / 'assets' / 'style.css'
+if css.exists():
+    st.markdown('<style>' + css.read_text(encoding='utf-8') + '</style>', unsafe_allow_html=True)
+st.caption('STEEL INDUSTRY / ENVIRONMENTAL INTELLIGENCE')
+st.title('Carbon Analytics')
+st.caption('Monitor emissions, energy efficiency and operational carbon performance.')
 
-if "Date" in df.columns and df["Date"].notna().any():
-    min_d, max_d = df["Date"].min().date(), df["Date"].max().date()
-    c1,c2 = st.columns(2)
-    start = c1.date_input("From", min_d, min_value=min_d, max_value=max_d)
-    end = c2.date_input("To", max_d, min_value=min_d, max_value=max_d)
-    if start > end:
-        st.error("The start date must be on or before the end date.")
-        st.stop()
-    data = df[df["Date"].dt.date.between(start, end)].copy()
-else:
-    st.info("Date filtering is unavailable because the dataset has no valid Date values.")
-    data = df.copy()
-if data.empty:
-    st.warning("No records are available for the selected date range.")
+@st.cache_data
+def load_data():
+    return pd.read_csv(ROOT / 'data' / 'Steel_industry_data.csv')
+
+try:
+    uploaded = st.session_state.get('dataset')
+    df = uploaded.copy() if isinstance(uploaded, pd.DataFrame) else load_data()
+except Exception as e:
+    st.error(f'Dataset load error: {e}')
     st.stop()
-co2 = data["CO2(tCO2)"]
-usage = data["Usage_kWh"]
-daily = data.groupby(data["Date"].dt.date)["CO2(tCO2)"].sum().reset_index() if "Date" in data.columns and data["Date"].notna().any() else pd.DataFrame()
-avg_daily = daily["CO2(tCO2)"].mean() if not daily.empty else co2.mean()
-intensity = co2.sum()/usage.sum() if usage.sum() else 0
-kpi_row([("Emissions",f"{co2.sum():,.2f} tCO₂",None),("Average daily",f"{avg_daily:,.2f} tCO₂",None),("Energy",f"{usage.sum():,.0f} kWh",None),("Carbon intensity",f"{intensity:.5f}",None)])
-st.subheader("Emissions trend")
-if not daily.empty:
-    daily["7-day average"] = daily["CO2(tCO2)"].rolling(7,min_periods=1).mean()
-    fig=px.line(daily,x="Date",y=["CO2(tCO2)","7-day average"],markers=True)
-    st.plotly_chart(style_figure(fig),use_container_width=True)
-else:
-    st.info("A valid Date column is required for trend analysis.")
-c1,c2=st.columns(2)
-with c1:
-    load=data.groupby("Load_Type",as_index=False)["CO2(tCO2)"].sum()
-    st.plotly_chart(style_figure(px.pie(load,names="Load_Type",values="CO2(tCO2)",hole=.5,title="Emission contribution")),use_container_width=True)
-with c2:
-    st.plotly_chart(style_figure(px.box(data,x="Load_Type",y="Carbon_Intensity",color="Load_Type",title="Carbon intensity distribution")),use_container_width=True)
-st.subheader("Monthly emissions")
-if not daily.empty:
-    monthly=data.dropna(subset=["Date"]).groupby(data["Date"].dt.to_period("M"))["CO2(tCO2)"].sum().reset_index()
-    monthly["Month"]=monthly["Date"].astype(str)
-    st.plotly_chart(style_figure(px.bar(monthly,x="Month",y="CO2(tCO2)",title="Monthly CO₂ emissions")),use_container_width=True)
-c1,c2=st.columns(2)
-with c1:
-    st.plotly_chart(style_figure(px.histogram(data,x="CO2(tCO2)",nbins=40,title="Emission distribution")),use_container_width=True)
-with c2:
-    reactive="Lagging_Current_Reactive.Power_kVarh"
-    if reactive in data.columns:
-        st.plotly_chart(style_figure(px.scatter(data,x=reactive,y="CO2(tCO2)",color="Load_Type",title="Reactive power and emissions")),use_container_width=True)
-st.caption("Annualized emissions are a simple run-rate estimate based on the selected period; they are not a forecast.")
-if not daily.empty:
-    st.metric("Annualized run-rate",f"{avg_daily*365:,.2f} tCO₂")
+
+required = ['Date', 'CO2(tCO2)', 'Usage_kWh', 'Load_Type', 'Lagging_Current_Reactive.Power_kVarh']
+missing = [c for c in required if c not in df.columns]
+if missing:
+    st.error('Missing required columns: ' + ', '.join(missing))
+    st.stop()
+if not pd.api.types.is_datetime64_any_dtype(df['Date']):
+    df['Date'] = pd.to_datetime(df['Date'], dayfirst=True, errors='coerce', format='mixed')
+df = df.dropna(subset=['Date']).drop_duplicates().copy()
+for c in ['CO2(tCO2)', 'Usage_kWh', 'Lagging_Current_Reactive.Power_kVarh']:
+    df[c] = pd.to_numeric(df[c], errors='coerce')
+numeric = df.select_dtypes(include=np.number).columns
+df[numeric] = df[numeric].fillna(df[numeric].median())
+df = df.dropna(subset=['CO2(tCO2)', 'Usage_kWh']).copy()
+if df.empty:
+    st.warning('No usable records in the dataset.')
+    st.stop()
+df['Load_Type'] = df['Load_Type'].fillna('Unknown').astype(str)
+df['Carbon_Intensity'] = df['CO2(tCO2)'] / (df['Usage_kWh'] + 1)
+df['Carbon_Intensity'] = df['Carbon_Intensity'].replace([np.inf, -np.inf], np.nan)
+
+st.sidebar.header('Analytics filters')
+first, last = df['Date'].min().date(), df['Date'].max().date()
+start = st.sidebar.date_input('Start date', first, min_value=first, max_value=last)
+end = st.sidebar.date_input('End date', last, min_value=first, max_value=last)
+loads = sorted(df['Load_Type'].unique().tolist())
+selected = st.sidebar.multiselect('Load types', loads, default=loads)
+if start > end:
+    st.warning('Start date must be before or equal to end date.')
+    st.stop()
+filtered = df.loc[(df['Date'].dt.date >= start) & (df['Date'].dt.date <= end) & df['Load_Type'].isin(selected)].copy()
+if filtered.empty:
+    st.warning('No records match your filters. Adjust the date range or load types.')
+    st.stop()
+st.caption(f'{len(filtered):,} records | {start:%d %b %Y} – {end:%d %b %Y}')
+
+daily = filtered.groupby(filtered['Date'].dt.normalize())['CO2(tCO2)'].sum().reset_index().sort_values('Date')
+daily['7DMA'] = daily['CO2(tCO2)'].rolling(7, min_periods=1).mean()
+total = filtered['CO2(tCO2)'].sum()
+avg = daily['CO2(tCO2)'].mean()
+annualized = avg * 365
+intensity = filtered['Carbon_Intensity'].mean()
+load = filtered.groupby('Load_Type', as_index=False)['CO2(tCO2)'].sum().sort_values('CO2(tCO2)', ascending=False)
+
+for col, (label, value) in zip(st.columns(4), [('Total emissions', f'{total:,.2f} tCO₂'), ('Average daily emissions', f'{avg:,.2f} tCO₂'), ('Annualized estimate', f'{annualized:,.2f} tCO₂'), ('Carbon intensity', f'{intensity:.4f}' if pd.notna(intensity) else 'Unavailable')]):
+    col.metric(label, value)
+st.caption('Annualized estimate = average recorded daily emissions × 365. Carbon intensity retains the original mean of CO₂ / (kWh + 1).')
+
+def chart(fig, height=350):
+    fig.update_layout(template='plotly_white', height=height, font=dict(color=NAVY), paper_bgcolor='rgba(0,0,0,0)', plot_bgcolor='rgba(0,0,0,0)', margin=dict(l=20,r=20,t=35,b=20), legend=dict(orientation='h', y=-0.22))
+    st.plotly_chart(fig, use_container_width=True)
+
+st.subheader('Emission performance')
+fig = go.Figure()
+fig.add_trace(go.Scatter(x=daily['Date'], y=daily['CO2(tCO2)'], name='Daily emissions', line=dict(color=ORANGE, width=2)))
+fig.add_trace(go.Scatter(x=daily['Date'], y=daily['7DMA'], name='7-recorded-day moving average', line=dict(color=NAVY, width=3)))
+fig.update_layout(xaxis_title='Date', yaxis_title='Emissions (tCO₂)')
+chart(fig, 400)
+left, right = st.columns(2)
+with left:
+    st.subheader('Load type contribution')
+    if (load['CO2(tCO2)'] >= 0).all() and total > 0:
+        chart(px.pie(load, names='Load_Type', values='CO2(tCO2)', hole=.55, color_discrete_sequence=PALETTE))
+    else:
+        chart(px.bar(load, x='Load_Type', y='CO2(tCO2)', color_discrete_sequence=[NAVY]))
+with right:
+    st.subheader('Carbon intensity by load')
+    chart(px.box(filtered, x='Load_Type', y='Carbon_Intensity', color='Load_Type', color_discrete_sequence=PALETTE))
