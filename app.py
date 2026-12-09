@@ -1,236 +1,302 @@
-import os
-import logging
+"""Steel ESG Platform - light enterprise homepage refresh.
+Keeps the existing st.session_state["dataset"] contract for multipage pages.
+"""
+from pathlib import Path
 from datetime import datetime
+import html
+import logging
 
-import streamlit as st
 import pandas as pd
-
-# =====================================================
-# CONFIG
-# =====================================================
+import plotly.express as px
+import streamlit as st
 
 st.set_page_config(
-    page_title="Steel Industry Carbon Footprint & ESG Analytics Platform",
+    page_title="Steel ESG | Carbon & Energy Intelligence",
     page_icon="🏭",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded",
 )
 
-# =====================================================
-# LOGGING
-# =====================================================
-
-os.makedirs("logs", exist_ok=True)
-
+BASE = Path(__file__).resolve().parent
+CSS = BASE / "assets" / "style.css"
+LOGS = BASE / "logs"
+LOGS.mkdir(exist_ok=True)
 logging.basicConfig(
-    filename="logs/application.log",
-    level=logging.INFO
+    filename=LOGS / "application.log",
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(message)s",
 )
-
 logger = logging.getLogger(__name__)
 
-# =====================================================
-# SESSION STATE
-# =====================================================
+if CSS.exists():
+    st.markdown(f"<style>{CSS.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
 
+# Preserve the dataset key already used by the project's pages.
 if "dataset" not in st.session_state:
-    st.session_state.dataset = None
+    st.session_state["dataset"] = None
+if "dataset_name" not in st.session_state:
+    st.session_state["dataset_name"] = None
 
-# =====================================================
-# HEADER
-# =====================================================
 
-st.title(
-    "🏭 Steel Industry Carbon Footprint & ESG Analytics Platform"
+def number(value, digits=2):
+    return "—" if pd.isna(value) else f"{value:,.{digits}f}"
+
+
+def numeric_column(frame, name):
+    if name not in frame.columns:
+        return None
+    values = pd.to_numeric(frame[name], errors="coerce").dropna()
+    return values if not values.empty else None
+
+
+def kpi(label, value, note, accent):
+    st.markdown(
+        f"""
+        <div class="kpi-card">
+          <div class="kpi-head"><span>{html.escape(label)}</span>
+          <i style="background:{accent}"></i></div>
+          <div class="kpi-value">{html.escape(value)}</div>
+          <div class="kpi-note">{html.escape(note)}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+# Sidebar brand and current-session status.
+with st.sidebar:
+    st.markdown(
+        """
+        <div class="brand">
+          <div class="brand-icon">S</div>
+          <div><div class="brand-title">STEEL<span>ESG</span></div>
+          <div class="brand-subtitle">INDUSTRIAL INTELLIGENCE</div></div>
+        </div>
+        <p class="sidebar-copy">Carbon, energy and sustainability analytics for steel operations.</p>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.markdown("---")
+    active_df = st.session_state.get("dataset")
+    if isinstance(active_df, pd.DataFrame):
+        st.success(f"Dataset loaded · {len(active_df):,} records")
+    else:
+        st.info("No dataset loaded in this session")
+    st.caption("Use the navigation above to open the analytics modules.")
+
+# Hero header.
+left, right = st.columns([0.74, 0.26], vertical_alignment="center")
+with left:
+    st.markdown('<div class="eyebrow">SUSTAINABILITY INTELLIGENCE PLATFORM</div>', unsafe_allow_html=True)
+    st.markdown('<h1 class="hero-title">Executive Overview</h1>', unsafe_allow_html=True)
+    st.markdown(
+        '<p class="hero-subtitle">A unified view of industrial energy consumption, '
+        'carbon emissions and machine-learning readiness.</p>',
+        unsafe_allow_html=True,
+    )
+with right:
+    st.markdown(
+        f'<div class="workspace"><small>WORKSPACE</small><b>Steel Operations</b>'
+        f'<span>{datetime.now().strftime("%d %b %Y")}</span></div>',
+        unsafe_allow_html=True,
+    )
+
+st.markdown('<div class="rule"></div>', unsafe_allow_html=True)
+
+# CSV upload - retains the original upload/session workflow.
+upload_col, requirements_col = st.columns([0.68, 0.32], gap="large")
+with upload_col:
+    st.markdown('<div class="section-label">DATA WORKSPACE</div>', unsafe_allow_html=True)
+    st.subheader("Import your steel industry dataset")
+    st.write(
+        "Upload the historical CSV file to activate the dashboard. "
+        "The uploaded DataFrame remains available to the existing pages through "
+        '`st.session_state["dataset"]`.'
+    )
+    uploaded = st.file_uploader(
+        "Choose a CSV file",
+        type=["csv"],
+        help="Expected file: Steel_industry_data.csv",
+        key="steel_dataset_uploader",
+    )
+    if uploaded is not None:
+        try:
+            incoming = pd.read_csv(uploaded)
+            if incoming.empty:
+                st.warning("The uploaded CSV contains no data rows.")
+            else:
+                st.session_state["dataset"] = incoming
+                st.session_state["dataset_name"] = uploaded.name
+                logger.info("Uploaded %s (%s rows, %s columns)", uploaded.name, *incoming.shape)
+                st.success(f"{uploaded.name} loaded successfully · {len(incoming):,} records")
+        except Exception as exc:
+            logger.exception("Dataset upload failed")
+            st.error(f"Could not read this CSV file: {exc}")
+
+with requirements_col:
+    st.markdown(
+        """
+        <div class="info-card">
+          <div class="info-symbol">↥</div>
+          <b>Dataset requirements</b>
+          <ul>
+            <li>CSV format</li>
+            <li>Historical electricity readings</li>
+            <li>CO₂ emission target column</li>
+            <li>Date and load information recommended</li>
+          </ul>
+          <small>Data is held in the active Streamlit session.</small>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+df = st.session_state.get("dataset")
+if not isinstance(df, pd.DataFrame) or df.empty:
+    df = None
+
+# Dynamic KPI values - never insert demo numbers.
+st.markdown('<div class="section-label">AT A GLANCE</div>', unsafe_allow_html=True)
+st.subheader("Operational snapshot")
+if df is not None:
+    energy = numeric_column(df, "Usage_kWh")
+    co2 = numeric_column(df, "CO2(tCO2)")
+    k1, k2, k3, k4 = st.columns(4, gap="medium")
+    with k1:
+        kpi("TOTAL ENERGY", f"{number(energy.sum(), 0)} kWh" if energy is not None else "Unavailable",
+            "Sum of Usage_kWh values", "#2563EB")
+    with k2:
+        kpi("RECORDED CO₂", f"{number(co2.sum(), 2)} tCO₂" if co2 is not None else "Unavailable",
+            "Sum of CO2(tCO2) values", "#F28C28")
+    with k3:
+        kpi("AVERAGE ENERGY", f"{number(energy.mean(), 2)} kWh" if energy is not None else "Unavailable",
+            "Average per dataset record", "#0F766E")
+    with k4:
+        kpi("DATA RECORDS", f"{len(df):,}", f"{len(df.columns)} columns detected", "#64748B")
+else:
+    k1, k2, k3, k4 = st.columns(4, gap="medium")
+    with k1: kpi("TOTAL ENERGY", "—", "Upload a dataset to calculate", "#2563EB")
+    with k2: kpi("RECORDED CO₂", "—", "Upload a dataset to calculate", "#F28C28")
+    with k3: kpi("AVERAGE ENERGY", "—", "Upload a dataset to calculate", "#0F766E")
+    with k4: kpi("DATA RECORDS", "—", "No active dataset", "#64748B")
+
+# Analytics preview.
+st.markdown('<div class="section-label">ANALYTICS PREVIEW</div>', unsafe_allow_html=True)
+st.subheader("Energy and emissions")
+if df is None:
+    st.markdown(
+        '<div class="empty-state"><div class="empty-icon">▦</div>'
+        '<b>Your analytics will appear here</b><p>Upload the steel industry CSV dataset '
+        'above to populate the energy, emissions and load-distribution views.</p></div>',
+        unsafe_allow_html=True,
+    )
+else:
+    trend_col, load_col = st.columns([0.64, 0.36], gap="large")
+    with trend_col:
+        st.markdown('<div class="chart-title">Energy and CO₂ trend</div>', unsafe_allow_html=True)
+        if "Date" in df.columns and ("Usage_kWh" in df.columns or "CO2(tCO2)" in df.columns):
+            plot_df = df.copy()
+            plot_df["_date"] = pd.to_datetime(plot_df["Date"], errors="coerce")
+            plot_df = plot_df.dropna(subset=["_date"])
+            plot_df["_day"] = plot_df["_date"].dt.date
+            sums = {}
+            for col in ("Usage_kWh", "CO2(tCO2)"):
+                if col in plot_df.columns:
+                    plot_df[col] = pd.to_numeric(plot_df[col], errors="coerce")
+                    sums[col] = "sum"
+            if not plot_df.empty and sums:
+                daily = plot_df.groupby("_day", as_index=False).agg(sums)
+                melted = daily.melt(id_vars="_day", var_name="Measure", value_name="Value")
+                melted["Measure"] = melted["Measure"].replace(
+                    {"Usage_kWh": "Energy (kWh)", "CO2(tCO2)": "CO₂ (tCO₂)"}
+                )
+                fig = px.line(
+                    melted, x="_day", y="Value", color="Measure",
+                    color_discrete_map={"Energy (kWh)": "#2563EB", "CO₂ (tCO₂)": "#F28C28"},
+                )
+                fig.update_layout(
+                    template="plotly_white", height=330,
+                    margin=dict(l=10, r=10, t=15, b=10), legend_title_text="",
+                    hovermode="x unified", paper_bgcolor="rgba(0,0,0,0)",
+                    plot_bgcolor="rgba(0,0,0,0)",
+                )
+                fig.update_xaxes(title="", showgrid=False)
+                fig.update_yaxes(title="Recorded value", gridcolor="#E8EDF4")
+                st.plotly_chart(fig, use_container_width=True)
+            else:
+                st.info("No valid dated observations were found.")
+        else:
+            st.info("A Date column and energy or CO₂ values are required for this trend.")
+
+    with load_col:
+        st.markdown('<div class="chart-title">Load type distribution</div>', unsafe_allow_html=True)
+        if "Load_Type" in df.columns:
+            counts = df["Load_Type"].fillna("Unknown").astype(str).value_counts().rename_axis(
+                "Load type"
+            ).reset_index(name="Records")
+            pie = px.pie(
+                counts, names="Load type", values="Records", hole=0.66,
+                color_discrete_sequence=["#2563EB", "#F28C28", "#60A5FA", "#FDBA74", "#94A3B8"],
+            )
+            pie.update_layout(
+                template="plotly_white", height=330, margin=dict(l=5, r=5, t=15, b=5),
+                legend_title_text="", paper_bgcolor="rgba(0,0,0,0)",
+            )
+            pie.update_traces(textposition="inside", textinfo="percent")
+            st.plotly_chart(pie, use_container_width=True)
+        else:
+            st.info("Load_Type column is not present in this dataset.")
+
+# Dataset preview and quality.
+st.markdown('<div class="section-label">DATA QUALITY & PLATFORM</div>', unsafe_allow_html=True)
+st.subheader("Dataset details")
+if df is not None:
+    details, quality = st.columns([0.68, 0.32], gap="large")
+    with details:
+        st.markdown('<div class="chart-title">Recent records</div>', unsafe_allow_html=True)
+        st.dataframe(df.head(10), use_container_width=True, hide_index=True)
+        st.caption(f"Showing 10 of {len(df):,} records.")
+    with quality:
+        st.markdown('<div class="chart-title">Data quality snapshot</div>', unsafe_allow_html=True)
+        missing = int(df.isna().sum().sum())
+        cells = int(df.shape[0] * df.shape[1])
+        pct = (missing / cells * 100) if cells else 0
+        st.metric("Missing values", f"{missing:,}")
+        st.metric("Missing cell rate", f"{pct:.2f}%")
+        st.metric("Dataset dimensions", f"{df.shape[0]:,} × {df.shape[1]}")
+        if missing == 0:
+            st.success("No missing cells detected.")
+        else:
+            st.warning("Review missing values in the data preparation workflow.")
+else:
+    st.info("Upload a dataset to view records and its data-quality summary.")
+
+# Existing multipage modules remain in the pages/ folder and are not replaced here.
+st.markdown('<div class="section-label">WORKSPACE NAVIGATION</div>', unsafe_allow_html=True)
+st.subheader("Explore the platform")
+modules = [
+    ("01", "Executive Summary", "KPIs, operational overview and executive indicators.", "📊"),
+    ("02", "Carbon Analytics", "Emission trends, carbon intensity and contribution analysis.", "🌍"),
+    ("03", "Prediction Center", "Train regression models and estimate CO₂ emissions.", "🧠"),
+    ("04", "ESG Dashboard", "Environmental indicators and sustainability tracking.", "♻️"),
+    ("05", "Load Analysis", "Explore weekday, weekend and load-type patterns.", "⚡"),
+    ("06", "Anomaly Detection", "Review unusual consumption and emission patterns.", "🔎"),
+    ("07", "Sustainability Insights", "Review data-driven findings and recommendations.", "💡"),
+    ("08", "Future Scenario Lab", "Explore available scenario tools.", "🧪"),
+    ("09", "Model Comparison", "Compare model evaluation metrics and performance.", "📈"),
+]
+cards = st.columns(3, gap="medium")
+for i, (num, title, desc, icon) in enumerate(modules):
+    with cards[i % 3]:
+        st.markdown(
+            f'<div class="module-card"><div class="module-top"><span>{icon}</span>'
+            f'<small>{num}</small></div><b>{html.escape(title)}</b>'
+            f'<p>{html.escape(desc)}</p></div>',
+            unsafe_allow_html=True,
+        )
+
+st.markdown(
+    '<div class="footer"><span>STEEL ESG · Carbon & Energy Intelligence</span>'
+    '<span>Python · Streamlit · Scikit-learn · Plotly</span></div>',
+    unsafe_allow_html=True,
 )
-
-st.markdown("""
-AI-Powered Carbon Forecasting, ESG Intelligence,
-Digital Twin Simulation & Sustainability Analytics
-""")
-
-st.divider()
-
-# =====================================================
-# STATUS
-# =====================================================
-
-c1, c2, c3, c4 = st.columns(4)
-
-with c1:
-    st.metric(
-        "Storage",
-        "Local"
-    )
-
-with c2:
-    st.metric(
-        "Dataset",
-        "Loaded"
-        if st.session_state.dataset is not None
-        else "Not Loaded"
-    )
-
-with c3:
-    st.metric(
-        "Model",
-        "Available"
-    )
-
-with c4:
-    st.metric(
-        "Platform",
-        "Enterprise"
-    )
-
-# =====================================================
-# UPLOAD
-# =====================================================
-
-st.subheader("📂 Upload Steel Industry Dataset")
-
-uploaded_file = st.file_uploader(
-    "Upload Steel_industry_data.csv",
-    type=["csv"]
-)
-
-if uploaded_file is not None:
-
-    try:
-
-        df = pd.read_csv(uploaded_file)
-
-        st.session_state.dataset = df
-
-        st.success(
-            f"Dataset Loaded Successfully ({len(df)} rows)"
-        )
-
-        logger.info(
-            f"Dataset Uploaded: {uploaded_file.name}"
-        )
-
-    except Exception as e:
-
-        st.error(str(e))
-
-# =====================================================
-# PREVIEW
-# =====================================================
-
-if st.session_state.dataset is not None:
-
-    df = st.session_state.dataset
-
-    st.subheader("Dataset Preview")
-
-    st.dataframe(
-        df.head(),
-        width="stretch"
-    )
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        st.metric(
-            "Rows",
-            df.shape[0]
-        )
-
-    with col2:
-        st.metric(
-            "Columns",
-            df.shape[1]
-        )
-
-# =====================================================
-# MODULES
-# =====================================================
-
-st.divider()
-
-st.subheader("🚀 Platform Modules")
-
-a, b, c = st.columns(3)
-
-with a:
-
-    st.info("""
-    Carbon Analytics
-
-    • Emission Tracking
-    • Carbon Intensity
-    • Load Analysis
-    • Trend Monitoring
-    """)
-
-with b:
-
-    st.info("""
-    Forecasting
-
-    • Random Forest
-    • Gradient Boosting
-    • XGBoost
-    • AutoML
-    """)
-
-with c:
-
-    st.info("""
-    ESG Intelligence
-
-    • ESG Score
-    • Compliance
-    • Sustainability Rating
-    • Recommendations
-    """)
-
-# =====================================================
-# ENTERPRISE MODULES
-# =====================================================
-
-st.subheader("🧠 Enterprise AI Modules")
-
-e1, e2, e3 = st.columns(3)
-
-with e1:
-    st.success("""
-    Future Scenario Lab
-
-    Digital Twin
-
-    What-If Analysis
-    """)
-
-with e2:
-    st.success("""
-    Monte Carlo Simulation
-
-    Risk Assessment
-
-    Carbon Budget Tracking
-    """)
-
-with e3:
-    st.success("""
-    AutoML Engine
-
-    Model Comparison
-
-    Forecast Intelligence
-    """)
-
-# =====================================================
-# FOOTER
-# =====================================================
-
-st.divider()
-
-st.caption("""
-Steel Industry Carbon Footprint & ESG Analytics Platform
-
-Built with:
-
-Streamlit • Scikit-Learn • XGBoost
-• LightGBM • Plotly • Pandas
-""")
