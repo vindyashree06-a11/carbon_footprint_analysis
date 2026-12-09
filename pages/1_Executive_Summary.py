@@ -1,100 +1,105 @@
-st.title('Executive Overview')
-st.caption('Industrial energy, carbon performance and environmental indicators.')
-df = load_dashboard_data()
-if not isinstance(df, pd.DataFrame) or df.empty:
-    st.info('Load a dataset to view the executive summary.')
+    st.error(f'Could not load dataset: {exc}')
     st.stop()
-required = ['CO2(tCO2)', 'Usage_kWh']
+
+required = ['CO2(tCO2)', 'Usage_kWh', 'Lagging_Current_Power_Factor',
+            'Lagging_Current_Reactive.Power_kVarh', 'Leading_Current_Reactive_Power_kVarh',
+            'Date', 'Load_Type', 'Day_of_week']
 missing = [c for c in required if c not in df.columns]
 if missing:
-    st.error('Missing required columns: ' + ', '.join(missing))
+    st.error('Missing columns: ' + ', '.join(missing))
     st.stop()
-df = df.copy()
-for col in required + ['Lagging_Current_Power_Factor']:
-    if col in df.columns:
-        df[col] = pd.to_numeric(df[col], errors='coerce')
-co2 = df['CO2(tCO2)']
-usage = df['Usage_kWh']
-if co2.dropna().empty or usage.dropna().empty:
-    st.error('The dataset needs valid numeric energy and emissions readings.')
+df['Date'] = pd.to_datetime(df['Date'], dayfirst=True, errors='coerce', format='mixed')
+df = df.sort_values('Date').drop_duplicates()
+for c in required[:5]:
+    df[c] = pd.to_numeric(df[c], errors='coerce')
+df = df.fillna(df.select_dtypes(include=np.number).median())
+if df.empty or df[required[:5]].isna().any().any():
+    st.error('Dataset has no usable observations or contains an entirely missing numeric column.')
     st.stop()
-daily = pd.DataFrame()
-if 'Date' not in df.columns and 'date' in df.columns:
-    df = df.rename(columns={'date': 'Date'})
-if 'Date' in df.columns:
-    if not pd.api.types.is_datetime64_any_dtype(df['Date']):
-        df['Date'] = pd.to_datetime(df['Date'], errors='coerce', dayfirst=True)
-    daily = df.groupby(df['Date'].dt.date)['CO2(tCO2)'].sum(min_count=1).reset_index()
-avg_daily = daily['CO2(tCO2)'].mean() if not daily.empty else None
-intensity = co2.sum() / usage.sum() if usage.sum() else None
-pf = df['Lagging_Current_Power_Factor'].mean() if 'Lagging_Current_Power_Factor' in df.columns else 0
-esg_score = max(0, min(100, 60 * max(0, 100 - co2.mean()*100)/100 + 40 * min(1, max(0, pf))))
-threshold = usage.median() * 1.5
-high = df.loc[usage > threshold]
-alerts = len(high)
-intensity_text = f'{intensity:.4f}' if intensity is not None else 'Unavailable'
+df['Carbon_Intensity'] = df['CO2(tCO2)'] / (df['Usage_kWh'] + 1)
+df['Total_Reactive_Power'] = df['Lagging_Current_Reactive.Power_kVarh'] + df['Leading_Current_Reactive_Power_kVarh']
+daily = df.groupby(df['Date'].dt.date)['CO2(tCO2)'].sum().reset_index()
+total_emissions = df['CO2(tCO2)'].sum()
+avg_daily_emission = daily['CO2(tCO2)'].mean()
+total_energy = df['Usage_kWh'].sum()
+avg_carbon_intensity = df['Carbon_Intensity'].mean()
+emission_score = max(0, 100 - df['CO2(tCO2)'].mean() * 100)
+efficiency_score = min(100, df['Lagging_Current_Power_Factor'].mean())
+esg_score = round(emission_score * .6 + efficiency_score * .4, 2)
+usage_threshold = df['Usage_kWh'].median() * 1.5
+alert_df = df[df['Usage_kWh'] > usage_threshold]
+alerts = len(alert_df)
 
-st.caption(f'EXECUTIVE DASHBOARD  /  {len(df):,} DATA RECORDS')
-st.subheader('Key performance indicators')
-kpi_row([
-    ('Total emissions', f'{co2.sum():,.2f} tCO₂', 'Recorded emissions'),
-    ('Average daily emissions', f'{avg_daily:,.2f} tCO₂' if avg_daily is not None and pd.notna(avg_daily) else 'Unavailable', 'Average across recorded dates'),
-    ('Energy consumption', f'{usage.sum():,.0f} kWh', 'Total recorded energy'),
-    ('Carbon intensity', intensity_text, 'tCO₂ per kWh'),
-    ('ESG indicator', f'{esg_score:.1f}/100', 'Illustrative score')
-])
-st.divider()
-
-def chart(fig, height=330):
-    fig.update_layout(template="plotly_white", height=height)
-    fig.update_layout(font_color=NAVY, paper_bgcolor='#FFFFFF', plot_bgcolor='#FFFFFF', margin=dict(l=20,r=20,t=55,b=20))
+def chart(fig, height=350):
+    fig.update_layout(template='plotly_white', height=height, font=dict(color=NAVY),
+                      margin=dict(l=20, r=20, t=55, b=25), legend_title_text='')
     st.plotly_chart(fig, use_container_width=True)
 
+st.divider()
+st.subheader('Key performance indicators')
+metrics = [('Total emissions', f'{total_emissions:,.2f} tCO₂'),
+           ('Avg daily emissions', f'{avg_daily_emission:,.2f} tCO₂' if pd.notna(avg_daily_emission) else 'Unavailable'),
+           ('Energy usage', f'{total_energy:,.0f} kWh'),
+           ('Carbon intensity', f'{avg_carbon_intensity:.4f}'),
+           ('Indicative ESG score', f'{esg_score:.0f}/100')]
+for col, (label, value) in zip(st.columns(5), metrics):
+    col.metric(label, value)
+st.caption('Carbon intensity uses the existing mean of CO₂ / (energy + 1) formula.')
+
 st.subheader('Environmental performance')
-left, right = st.columns([1, 2], gap='large')
+left, right = st.columns([1, 2])
 with left:
-    gauge = go.Figure(go.Indicator(mode='gauge+number', value=esg_score, number={'suffix':'/100'}, title={'text':'Indicative ESG score'}, gauge={'axis':{'range':[0,100]}, 'bar':{'color':ORANGE}, 'steps':[{'range':[0,40],'color':'#FCE5E3'},{'range':[40,70],'color':'#FFF1D6'},{'range':[70,100],'color':'#DDF3E8'}]}))
+    gauge = go.Figure(go.Indicator(mode='gauge+number', value=esg_score,
+        title={'text': 'Indicative ESG score'}, number={'suffix': '/100'},
+        gauge={'axis': {'range': [0, 100]}, 'bar': {'color': ORANGE, 'thickness': .3},
+               'steps': [{'range': [0, 40], 'color': '#FCE5E3'},
+                         {'range': [40, 70], 'color': '#FFF1D6'},
+                         {'range': [70, 100], 'color': '#DDF3E8'}]}))
     chart(gauge)
-    st.caption('Illustrative internal indicator; not an audited ESG rating.')
+    st.caption('Illustrative internal indicator, not an audited ESG rating.')
 with right:
-    if not daily.empty:
-        fig = px.line(daily, x='Date', y='CO2(tCO2)', title='Daily carbon emissions', labels={'CO2(tCO2)':'Emissions (tCO₂)'}, color_discrete_sequence=[ORANGE])
-        fig.update_traces(line_width=2.5)
-        chart(fig)
+    if daily.empty:
+        st.info('No valid dates available for daily analysis.')
     else:
-        st.info('Valid dates are required for the daily emissions trend.')
+        chart(px.line(daily, x='Date', y='CO2(tCO2)', title='Daily carbon emissions', color_discrete_sequence=[ORANGE]))
 
 st.subheader('Load performance')
-load = pd.DataFrame()
-if 'Load_Type' in df.columns:
-    load = df.groupby('Load_Type', as_index=False)['CO2(tCO2)'].sum().sort_values('CO2(tCO2)', ascending=False)
-    load_energy = df.groupby('Load_Type', as_index=False)['Usage_kWh'].mean()
-    a, b = st.columns(2, gap='large')
-    with a:
-        if not load.empty and load['CO2(tCO2)'].ge(0).all() and load['CO2(tCO2)'].sum() > 0:
-            chart(px.pie(load, names='Load_Type', values='CO2(tCO2)', hole=.65, title='Emissions by load type', color_discrete_sequence=PALETTE))
-        else:
-            chart(px.bar(load, x='Load_Type', y='CO2(tCO2)', title='Emissions by load type', color_discrete_sequence=[NAVY]))
-    with b:
-        chart(px.bar(load_energy, x='Load_Type', y='Usage_kWh', color='Load_Type', title='Average energy use by load type', color_discrete_sequence=PALETTE, labels={'Usage_kWh':'Energy (kWh)'}))
-else:
-    st.info('Load_Type is required for load performance charts.')
+load_summary = df.groupby('Load_Type')['CO2(tCO2)'].sum().reset_index()
+usage_summary = df.groupby('Load_Type')['Usage_kWh'].mean().reset_index()
+left, right = st.columns(2)
+with left:
+    if not load_summary.empty and (load_summary['CO2(tCO2)'] >= 0).all() and load_summary['CO2(tCO2)'].sum() > 0:
+        chart(px.pie(load_summary, values='CO2(tCO2)', names='Load_Type', hole=.58, title='Emission contribution by load type', color_discrete_sequence=PALETTE))
+    else:
+        st.info('No suitable positive emissions totals for a contribution chart.')
+with right:
+    chart(px.bar(usage_summary, x='Load_Type', y='Usage_kWh', title='Average energy usage', color_discrete_sequence=[NAVY]))
 
-st.divider()
-st.subheader('Executive insights')
-a, b, c = st.columns(3)
-a.metric('Highest-emitting load', str(load.iloc[0]['Load_Type']) if not load.empty else 'Unavailable')
-b.metric('High-usage records', f'{alerts:,}')
-c.metric('Carbon intensity', intensity_text, help='tCO₂ per kWh')
-st.subheader('Operational alerts')
-st.caption(f'High-usage screening threshold: {threshold:,.2f} kWh (1.5× median usage).')
-if high.empty:
-    st.success('No records exceeded the current high-usage screening threshold.')
+st.subheader('Monthly carbon analysis')
+monthly = df.groupby(df['Date'].dt.to_period('M'))['CO2(tCO2)'].sum().reset_index()
+monthly['Date'] = monthly['Date'].astype(str)
+if monthly.empty:
+    st.info('No valid dates available for monthly analysis.')
 else:
-    st.warning(f'{alerts:,} records exceeded the screening threshold. These are screening flags, not confirmed anomalies.')
-    cols = [c for c in ['Date','Usage_kWh','CO2(tCO2)','Load_Type'] if c in high.columns]
-    st.dataframe(high[cols].head(25), use_container_width=True, hide_index=True)
-    st.caption(f'Showing {min(25, alerts)} of {alerts:,} flagged records.')
-with st.expander('View dataset sample'):
-    st.dataframe(df.head(10), use_container_width=True, hide_index=True)
-st.caption('STEEL ESG  /  Environmental performance analytics')
+    chart(px.bar(monthly, x='Date', y='CO2(tCO2)', title='Monthly emissions', color_discrete_sequence=[ORANGE]))
+
+st.subheader('Operational alerts')
+st.caption(f'High-usage screening threshold: {usage_threshold:,.2f} kWh (1.5 × median).')
+if alerts:
+    st.warning(f'{alerts:,} high-energy records detected.')
+    st.dataframe(alert_df[['Date', 'Usage_kWh', 'CO2(tCO2)', 'Load_Type']].head(20), use_container_width=True, hide_index=True)
+else:
+    st.success('No records exceed the current screening threshold.')
+
+st.subheader('Executive insights')
+peak = df.groupby('Day_of_week')['Usage_kWh'].mean().dropna()
+top_load = load_summary.sort_values('CO2(tCO2)', ascending=False)
+a, b, c = st.columns(3)
+a.info('**Highest-emitting load**\n\n' + (str(top_load.iloc[0]['Load_Type']) if not top_load.empty else 'Unavailable'))
+b.info('**Peak average energy day**\n\n' + (str(peak.idxmax()) if not peak.empty else 'Unavailable'))
+c.info(f'**High-energy records**\n\n{alerts:,}')
+st.caption('Insights are calculated from dataset statistics, not generated by an AI model.')
+with st.expander('Dataset snapshot'):
+    st.dataframe(df.head(), use_container_width=True, hide_index=True)
+st.divider()
+st.caption('Steel Industry Carbon Footprint & ESG Analytics Platform v2.0')
