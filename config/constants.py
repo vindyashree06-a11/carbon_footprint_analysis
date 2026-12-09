@@ -415,27 +415,27 @@ ACTIVE_ALERTS = (
 # COLORS
 # ====================================================
 
-PRIMARY_COLOR = "#00D4FF"
+PRIMARY_COLOR = "#F28C28"
 
-SUCCESS_COLOR = "#22C55E"
+SUCCESS_COLOR = "#238B68"
 
-WARNING_COLOR = "#FACC15"
+WARNING_COLOR = "#E9A23B"
 
-DANGER_COLOR = "#EF4444"
+DANGER_COLOR = "#D95D5D"
 
-INFO_COLOR = "#3B82F6"
+INFO_COLOR = "#2F6FED"
 
-BACKGROUND_COLOR = "#0E1117"
+BACKGROUND_COLOR = "#F5F7FB"
 
-CARD_COLOR = "#1E293B"
+CARD_COLOR = "#FFFFFF"
 
-TEXT_COLOR = "#FAFAFA"
+TEXT_COLOR = "#243247"
 
 # ====================================================
 # CHART THEMES
 # ====================================================
 
-PLOTLY_THEME = "plotly_dark"
+PLOTLY_THEME = "plotly_white"
 
 DEFAULT_HEIGHT = 500
 
