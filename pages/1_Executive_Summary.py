@@ -1,3 +1,35 @@
+from pathlib import Path
+import streamlit as st
+import pandas as pd
+import numpy as np
+import plotly.express as px
+import plotly.graph_objects as go
+
+st.set_page_config(page_title='Executive Summary', page_icon='📊', layout='wide')
+ROOT = Path(__file__).resolve().parents[1]
+NAVY, ORANGE = '#10243D', '#F97316'
+PALETTE = [NAVY, ORANGE, '#64748B', '#60A5FA']
+css = ROOT / 'assets' / 'style.css'
+if css.exists():
+    st.markdown(f'<style>{css.read_text(encoding="utf-8")}</style>', unsafe_allow_html=True)
+
+st.caption('STEEL ESG / EXECUTIVE INTELLIGENCE')
+st.title('Executive Summary')
+st.markdown('Enterprise ESG & Carbon Intelligence Dashboard')
+
+@st.cache_data
+def load_data():
+    return pd.read_csv(ROOT / 'data' / 'Steel_industry_data.csv')
+
+uploaded = st.session_state.get('dataset')
+try:
+    if isinstance(uploaded, pd.DataFrame) and not uploaded.empty:
+        df = uploaded.copy()
+        st.caption('Data source: uploaded dataset')
+    else:
+        df = load_data().copy()
+        st.caption('Data source: Steel_industry_data.csv')
+except Exception as exc:
     st.error(f'Could not load dataset: {exc}')
     st.stop()
 
