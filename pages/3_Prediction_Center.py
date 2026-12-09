@@ -1,69 +1,50 @@
-import streamlit as st
-import pandas as pd
-import numpy as np
-import joblib
-from pathlib import Path
-from sklearn.model_selection import train_test_split
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
-from sklearn.linear_model import LinearRegression
-from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor
-from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error
-from utils.dashboard_support import load_dashboard_data, page_header, kpi_row
+except Exception as e:
+    st.warning(f'Model could not be saved to disk: {e}. Predictions remain available.')
+st.success(f'Best model: {best_name} | R² = {results.iloc[0]["R²"]:.4f}')
+st.subheader('Model performance')
+selected = st.selectbox('Prediction model', results['Model'].tolist())
+metrics = results.loc[results['Model'] == selected].iloc[0]
+a, b, c = st.columns(3)
+a.metric('R² score', f'{metrics["R²"]:.4f}')
+b.metric('MAE (tCO₂)', f'{metrics["MAE"]:.6f}')
+c.metric('RMSE (tCO₂)', f'{metrics["RMSE"]:.6f}')
+with st.expander('Compare all three models', expanded=True):
+    fig = px.bar(results, x='Model', y='R²', color='Model', color_discrete_sequence=[ORANGE, NAVY, '#64748B'])
+    fig.update_layout(template='plotly_white', height=320, showlegend=False, margin=dict(l=20,r=20,t=20,b=20))
+    st.plotly_chart(fig, use_container_width=True)
+    st.dataframe(results, hide_index=True, use_container_width=True)
+    st.caption('Metrics use the same random 20% holdout. They do not establish future forecasting accuracy.')
 
-st.set_page_config(page_title="Prediction Center", page_icon="🤖", layout="wide")
-df=load_dashboard_data()
-page_header("Carbon Prediction Center","Train candidate regression models and estimate emissions from operating conditions.")
-features=["Usage_kWh","Lagging_Current_Reactive.Power_kVarh","Leading_Current_Reactive_Power_kVarh","Lagging_Current_Power_Factor","Leading_Current_Power_Factor","NSM"]
-target="CO2(tCO2)"
-missing=[c for c in features+[target] if c not in df.columns]
-if missing:
-    st.error("Prediction requires these dataset columns: "+", ".join(missing))
-    st.stop()
-data=df[features+[target]].replace([np.inf,-np.inf],np.nan).dropna()
-if len(data)<30:
-    st.warning("At least 30 complete rows are recommended for a meaningful train/test evaluation.")
-    st.stop()
-X,y=data[features],data[target]
-X_train,X_test,y_train,y_test=train_test_split(X,y,test_size=.2,random_state=42)
-models={
-    "Linear Regression":LinearRegression(),
-    "Random Forest":RandomForestRegressor(n_estimators=180,min_samples_leaf=2,random_state=42,n_jobs=-1),
-    "Gradient Boosting":GradientBoostingRegressor(random_state=42)
-}
-results=[]
-trained={}
-with st.spinner("Training and evaluating models..."):
-    for name, estimator in models.items():
-        model=Pipeline([("scaler",StandardScaler()),("model",estimator)])
-        model.fit(X_train,y_train)
-        pred=model.predict(X_test)
-        results.append({"Model":name,"R²":r2_score(y_test,pred),"MAE":mean_absolute_error(y_test,pred),"RMSE":np.sqrt(mean_squared_error(y_test,pred))})
-        trained[name]=model
-scores=pd.DataFrame(results).sort_values("R²",ascending=False)
-winner=scores.iloc[0]["Model"]
-best_model=trained[winner]
-model_dir=Path(__file__).resolve().parents[1]/"models"
-model_dir.mkdir(exist_ok=True)
-try:
-    joblib.dump(best_model,model_dir/"best_carbon_model.pkl")
-except Exception as exc:
-    st.warning(f"Model evaluation completed, but the model could not be saved: {exc}")
-kpi_row([("Best model",winner,None),("Test R²",f"{scores.iloc[0]['R²']:.4f}", "Higher is better; can be negative on poor fits"),("Test MAE",f"{scores.iloc[0]['MAE']:.5f} tCO₂",None),("Training rows",f"{len(X_train):,}",None)])
-st.subheader("Model benchmark")
-st.dataframe(scores.style.format({"R²":"{:.4f}","MAE":"{:.5f}","RMSE":"{:.5f}"}),use_container_width=True,hide_index=True)
-st.caption("The best model is selected by held-out test R². The test split is fixed (20%, random_state=42) for reproducibility.")
-st.subheader("Estimate CO₂ emissions")
-st.write("Adjust the operating inputs below. Values are initialized from the dataset medians.")
-defaults={c:float(data[c].median()) for c in features}
-labels=["Energy usage (kWh)","Lagging reactive power (kVArh)","Leading reactive power (kVArh)","Lagging power factor","Leading power factor","NSM"]
-cols=st.columns(3)
-values={}
-for i,(feature,label) in enumerate(zip(features,labels)):
-    with cols[i%3]:
-        values[feature]=st.number_input(label,value=defaults[feature],format="%.5f",key=f"prediction_{feature}")
-if st.button("Predict CO₂ emissions",type="primary"):
-    sample=pd.DataFrame([[values[c] for c in features]],columns=features)
-    prediction=float(best_model.predict(sample)[0])
-    st.metric("Estimated CO₂ for this operating record",f"{prediction:,.6f} tCO₂")
-    st.info("This estimate represents one record at the supplied operating conditions. Multiplying it by 7 or 30 is not a validated weekly/monthly forecast.")
+st.subheader('Operational parameters')
+labels = ['Energy usage (kWh)', 'Lagging reactive power (kVarh)', 'Leading reactive power (kVarh)', 'Lagging power factor', 'Leading power factor', 'NSM (seconds since midnight)']
+with st.form('prediction_form'):
+    cols = st.columns(3)
+    values = []
+    for i, (feature, label) in enumerate(zip(features, labels)):
+        with cols[i % 3]:
+            values.append(st.number_input(label, value=float(data[feature].median()), format='%.4f', key='prediction_' + feature))
+    intervals = st.number_input('Operating intervals per day (for projections)', min_value=1, max_value=86400, value=96, step=1, help='96 assumes 15-minute records and continuous operation. Adjust to your dataset and schedule.')
+    submitted = st.form_submit_button('Predict CO₂ emissions', use_container_width=True)
+if submitted:
+    if not np.isfinite(values).all() or values[0] < 0 or not 0 <= values[5] < 86400:
+        st.error('Enter finite values, nonnegative energy usage and NSM between 0 and 86399.')
+    else:
+        sample = pd.DataFrame([values], columns=features)
+        prediction = float(models[selected].predict(sample)[0])
+        outside = [label for feature, label, value in zip(features, labels, values) if value < data[feature].min() or value > data[feature].max()]
+        if outside:
+            st.warning('Outside training data range: ' + ', '.join(outside) + '. Prediction may be unreliable.')
+        st.subheader('Prediction result')
+        st.metric('Predicted emissions per record', f'{prediction:.6f} tCO₂')
+        st.caption(f'Model: {selected}')
+        if prediction < 0:
+            st.warning('The model returned a negative emission estimate. This is physically questionable; projections are withheld.')
+        else:
+            st.subheader('Constant-operation projections')
+            a, b, c = st.columns(3)
+            a.metric('1 day', f'{prediction * intervals:,.6f} tCO₂')
+            b.metric('7 days', f'{prediction * intervals * 7:,.6f} tCO₂')
+            c.metric('30 days', f'{prediction * intervals * 30:,.6f} tCO₂')
+            st.caption('Assumes identical emissions for every operating interval. These are scenario estimates, not time-series forecasts.')
+st.divider()
+st.caption('Steel Industry Carbon Footprint & ESG Analytics Platform')
