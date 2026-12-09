@@ -1,60 +1,143 @@
-/* Steel ESG light enterprise theme: deep blue structure + orange accent */
-:root{--navy:#17365D;--blue:#2563EB;--orange:#F28C28;--ink:#172B4D;--muted:#64748B;--line:#E4EAF2;--canvas:#F5F7FB}
-.stApp{background:var(--canvas);color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
-[data-testid="stHeader"]{background:rgba(245,247,251,.94)}
-[data-testid="stMainBlockContainer"]{max-width:1480px;padding-top:2rem;padding-bottom:3rem}
-[data-testid="stSidebar"]{background:#fff;border-right:1px solid var(--line)}
-[data-testid="stSidebar"]>div:first-child{padding-top:1.2rem}
-.brand{display:flex;align-items:center;gap:11px;padding:8px 4px 12px}
-.brand-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:12px;background:linear-gradient(145deg,#17365D,#2563EB);color:#fff;font-size:23px;font-weight:850;box-shadow:0 6px 14px #2563eb30}
-.brand-title{color:#17365D;font-size:17px;font-weight:850;letter-spacing:.07em}
-.brand-title span{color:#F28C28}
-.brand-subtitle{color:#8492A6;font-size:8px;font-weight:750;letter-spacing:.15em;margin-top:4px}
-.sidebar-copy{color:#64748B;font-size:12px;line-height:1.6}
-[data-testid="stSidebarNav"]{padding-top:.4rem}
-[data-testid="stSidebarNav"] a{border-radius:8px;margin:2px 0;color:#475569;font-weight:600}
-[data-testid="stSidebarNav"] a:hover{background:#EFF6FF;color:#1D4ED8}
-[data-testid="stSidebarNav"] a[aria-current="page"]{background:#FFF2E5;color:#B85C0A;border-left:3px solid #F28C28}
-.eyebrow,.section-label{color:#2563EB;font-size:10px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
-.hero-title{color:#17365D;font-size:clamp(29px,3vw,39px);font-weight:820;letter-spacing:-.04em;line-height:1.12;margin:8px 0}
-.hero-subtitle{color:#64748B;font-size:14px;line-height:1.65;max-width:720px}
-.workspace{background:#fff;border:1px solid var(--line);border-radius:12px;padding:13px 16px;text-align:right;box-shadow:0 3px 12px #17365d09}
-.workspace small{display:block;color:#94A3B8;font-size:9px;font-weight:800;letter-spacing:.13em}
-.workspace b{display:block;color:#17365D;font-size:13px;margin-top:4px}
-.workspace span{display:block;color:#94A3B8;font-size:11px;margin-top:3px}
-.rule{height:1px;background:#E3EAF3;margin:22px 0 27px}
-.section-label{color:#F28C28;margin-top:26px;margin-bottom:5px}
-h2,h3{color:#17365D!important;letter-spacing:-.025em}
-h3{font-weight:750!important}
-.kpi-card{background:#fff;border:1px solid #E4EAF2;border-radius:13px;padding:17px 18px;min-height:125px;box-shadow:0 4px 15px #17365d0b;border-left:3px solid #2563EB}
-.kpi-head{display:flex;align-items:center;justify-content:space-between;color:#718096;font-size:10px;font-weight:800;letter-spacing:.09em}
-.kpi-head i{width:8px;height:8px;border-radius:50%}
-.kpi-value{color:#17365D;font-size:clamp(20px,2vw,27px);font-weight:820;letter-spacing:-.04em;margin-top:14px;overflow-wrap:anywhere}
-.kpi-note{color:#94A3B8;font-size:10px;margin-top:7px}
-[data-testid="stFileUploader"]{background:#fff;border:1px dashed #B9C9DC;border-radius:12px;padding:12px}
-[data-testid="stFileUploader"]:hover{border-color:#F28C28}
-.info-card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:20px;min-height:190px;box-shadow:0 4px 15px #17365d09}
-.info-symbol{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#FFF2E5;color:#C66A14;font-size:22px;font-weight:800;margin-bottom:12px}
-.info-card b{color:#17365D;font-size:14px}
-.info-card ul{color:#64748B;font-size:11px;line-height:1.8;padding-left:18px}
-.info-card small{color:#94A3B8;font-size:10px;border-top:1px solid #EEF2F7;padding-top:9px;display:block}
-.chart-title{color:#17365D;font-size:13px;font-weight:750;margin:3px 0 10px}
-.empty-state{background:#fff;border:1px dashed #CBD5E1;border-radius:14px;text-align:center;padding:42px 20px}
-.empty-icon{color:#F28C28;font-size:31px;margin-bottom:8px}
-.empty-state b{color:#17365D;font-size:16px}
-.empty-state p{color:#7B8AA0;font-size:12px;line-height:1.6;max-width:510px;margin:7px auto 0}
-.module-card{background:#fff;border:1px solid #E4EAF2;border-radius:12px;padding:16px 17px;min-height:137px;margin-bottom:12px;box-shadow:0 3px 12px #17365d09;transition:transform .15s,border-color .15s,box-shadow .15s}
-.module-card:hover{transform:translateY(-2px);border-color:#F4C18F;box-shadow:0 8px 20px #17365d12}
-.module-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
-.module-top span{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#EFF6FF;font-size:17px}
-.module-top small{color:#C2CBD7;font-size:10px;font-weight:800;letter-spacing:.1em}
-.module-card b{color:#17365D;font-size:13px}
-.module-card p{color:#7B8AA0;font-size:10px;line-height:1.55;margin:5px 0 0}
-.stButton>button,.stDownloadButton>button{border-radius:8px;font-weight:650}
-.stButton>button[kind="primary"]{background:#F28C28;border-color:#F28C28;color:#fff}
-.stButton>button[kind="primary"]:hover{background:#D97718;border-color:#D97718}
-[data-testid="stMetric"]{background:#fff;border:1px solid #E4EAF2;border-radius:10px;padding:12px 14px}
-[data-testid="stDataFrame"]{border:1px solid #E4EAF2;border-radius:10px;overflow:hidden}
-[data-testid="stAlert"]{border-radius:9px}
-.footer{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #E3EAF3;margin-top:34px;padding-top:15px;color:#94A3B8;font-size:10px}
-@media(max-width:850px){[data-testid="stMainBlockContainer"]{padding-left:1rem;padding-right:1rem}.workspace{text-align:left;margin-top:10px}.footer{flex-direction:column}.kpi-card{min-height:112px}}
+
+/* =====================================
+   ENTERPRISE UI DESIGN
+   ===================================== */
+
+:root {
+    --navy: #10243D;
+    --orange: #F97316;
+    --background: #F8FAFC;
+    --white: #FFFFFF;
+    --border: #E2E8F0;
+    --muted: #64748B;
+}
+
+/* Main application */
+.stApp {
+    background-color: var(--background);
+}
+
+/* Main content spacing */
+.block-container {
+    padding-top: 2.5rem;
+    padding-bottom: 2rem;
+    max-width: 1440px;
+}
+
+/* Headings */
+h1, h2, h3 {
+    color: var(--navy) !important;
+    font-weight: 700 !important;
+    letter-spacing: -0.5px;
+}
+
+/* Sidebar */
+[data-testid="stSidebar"] {
+    background-color: var(--navy);
+}
+
+[data-testid="stSidebarNav"] a {
+    color: #CBD5E1 !important;
+    border-radius: 8px;
+    transition: background-color 0.2s ease;
+}
+
+[data-testid="stSidebarNav"] a span {
+    color: #CBD5E1 !important;
+}
+
+[data-testid="stSidebarNav"] a:hover {
+    background-color: #243E5C;
+}
+
+[data-testid="stSidebarNav"] a[aria-current="page"] {
+    background-color: #243E5C;
+    border-left: 3px solid var(--orange);
+}
+
+/* Metric cards */
+[data-testid="stMetric"] {
+    background-color: var(--white);
+    padding: 20px;
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--orange);
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(16, 36, 61, 0.05);
+}
+
+[data-testid="stMetricValue"] {
+    color: var(--navy);
+    font-weight: 700;
+}
+
+[data-testid="stMetricLabel"] {
+    color: var(--muted);
+}
+
+/* Buttons */
+.stButton > button,
+.stDownloadButton > button,
+.stFormSubmitButton > button {
+    background-color: var(--orange);
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 20px;
+    font-weight: 600;
+    transition: background-color 0.2s ease;
+}
+
+.stButton > button:hover,
+.stDownloadButton > button:hover,
+.stFormSubmitButton > button:hover {
+    background-color: #EA580C;
+    color: white;
+}
+
+/* File uploader */
+[data-testid="stFileUploaderDropzone"] {
+    background-color: var(--white);
+    border: 2px dashed #CBD5E1;
+    border-radius: 12px;
+    padding: 20px;
+}
+
+/* Data tables */
+[data-testid="stDataFrame"] {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+/* Charts */
+[data-testid="stPlotlyChart"] {
+    background-color: var(--white);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+}
+
+/* Tabs */
+.stTabs [data-baseweb="tab-list"] {
+    gap: 12px;
+}
+
+.stTabs [data-baseweb="tab"] {
+    font-weight: 600;
+}
+
+.stTabs [aria-selected="true"] {
+    color: var(--orange);
+}
+
+/* Dividers */
+hr {
+    border-color: var(--border);
+}
+
+/* Responsive layout */
+@media (max-width: 768px) {
+    .block-container {
+        padding: 1.5rem 1rem;
+    }
+}
